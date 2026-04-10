@@ -1,0 +1,1024 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>TikTok LIVE 泡泡大作戰</title>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+html, body { width: 100%; height: 100%; overflow: hidden; background: #0a0a12; }
+body {
+  font-family: 'Segoe UI', 'Microsoft JhengHei', Arial, sans-serif;
+  color: #fff; display: flex;
+}
+
+/* ===== GAME AREA ===== */
+#gameArea { flex: 1; position: relative; overflow: hidden; }
+canvas { display: block; width: 100%; height: 100%; }
+
+/* HUD */
+#hud {
+  position: absolute; top: 0; left: 0; right: 0;
+  display: flex; justify-content: center; align-items: flex-start;
+  padding: 12px; pointer-events: none; z-index: 10;
+}
+#timer {
+  background: rgba(0,0,0,0.7); padding: 6px 24px;
+  border-radius: 18px; font-size: 26px; font-weight: bold;
+  border: 2px solid rgba(255,255,255,0.12); letter-spacing: 2px;
+}
+
+/* Live badge + viewers */
+#liveBadge {
+  position: absolute; top: 12px; left: 12px;
+  background: #ff3b5c; font-weight: bold;
+  padding: 3px 10px; border-radius: 4px; font-size: 12px;
+  display: flex; align-items: center; gap: 5px; z-index: 10;
+}
+#liveBadge::before {
+  content: ''; width: 7px; height: 7px;
+  background: #fff; border-radius: 50%;
+  animation: pulse 1s infinite;
+}
+@keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+#viewerCount {
+  position: absolute; top: 12px; left: 76px;
+  background: rgba(0,0,0,0.6); padding: 3px 10px;
+  border-radius: 10px; font-size: 12px; z-index: 10;
+}
+#connStatus {
+  position: absolute; top: 12px; right: 12px;
+  background: rgba(0,0,0,0.6); padding: 3px 10px;
+  border-radius: 10px; font-size: 11px; z-index: 10;
+}
+#connStatus.live { color: #76ff03; }
+#connStatus.demo { color: #ffab00; }
+
+/* Leaderboard */
+#leaderboard {
+  position: absolute; top: 42px; right: 10px;
+  background: rgba(0,0,0,0.45); padding: 8px 12px;
+  border-radius: 10px; font-size: 12px; z-index: 10;
+  min-width: 140px; border: 1px solid rgba(255,255,255,0.08);
+}
+.lb-title { font-weight: bold; margin-bottom: 4px; color: #ff6ec7; font-size: 13px; }
+.lb-entry { display: flex; justify-content: space-between; padding: 1px 0; gap: 8px; }
+.lb-entry.me { color: #ffdd57; font-weight: bold; }
+
+/* Gift notification */
+#giftNotifs {
+  position: absolute; top: 42px; left: 12px;
+  z-index: 10; pointer-events: none;
+}
+.gift-notif {
+  background: linear-gradient(90deg, rgba(255,60,131,0.85), rgba(255,60,131,0) 90%);
+  padding: 5px 16px; border-radius: 18px; margin-bottom: 5px;
+  font-size: 13px; animation: giftAnim 3.5s forwards; white-space: nowrap;
+  display: flex; align-items: center; gap: 6px;
+}
+.gift-notif img { width: 22px; height: 22px; border-radius: 50%; }
+@keyframes giftAnim {
+  0% { opacity:0; transform:translateX(-30px); }
+  8% { opacity:1; transform:translateX(0); }
+  75% { opacity:1; }
+  100% { opacity:0; transform:translateY(-8px); }
+}
+
+/* ===== SIDE PANEL ===== */
+#sidePanel {
+  width: 300px; background: #111;
+  display: flex; flex-direction: column;
+  border-left: 1px solid #222;
+}
+
+/* Chat */
+#chatBox {
+  flex: 1; overflow-y: auto; padding: 8px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+#chatBox::-webkit-scrollbar { width: 3px; }
+#chatBox::-webkit-scrollbar-thumb { background: #333; border-radius: 2px; }
+
+.chat-msg { font-size: 12px; line-height: 1.4; animation: chatIn .25s ease-out; }
+.chat-msg .avatar { width: 18px; height: 18px; border-radius: 50%; vertical-align: middle; margin-right: 4px; }
+.chat-msg .name { font-weight: bold; margin-right: 4px; }
+.chat-msg.system { color: #666; font-style: italic; font-size: 11px; }
+.chat-msg.gift { color: #ffdd57; }
+.chat-msg.join { color: #76ff03; }
+.chat-msg.attack { color: #ff6ec7; }
+.chat-msg.like { color: #ff4081; }
+@keyframes chatIn { from{opacity:0;transform:translateY(6px)} to{opacity:1;transform:translateY(0)} }
+
+/* Controls (demo mode) */
+#controlPanel {
+  padding: 8px; border-top: 1px solid #222;
+  display: flex; flex-direction: column; gap: 6px;
+}
+#controlPanel.hidden { display: none; }
+#chatInput {
+  width: 100%; padding: 8px 12px; font-size: 13px;
+  border: 1px solid #333; border-radius: 18px;
+  background: #1a1a2e; color: #fff; outline: none;
+}
+#chatInput:focus { border-color: #ff6ec7; }
+#chatInput::placeholder { color: #555; }
+#actionBtns { display: flex; gap: 4px; }
+.action-btn {
+  flex: 1; padding: 6px; border: none; border-radius: 10px;
+  font-size: 11px; font-weight: bold; cursor: pointer; color: #fff;
+  transition: transform .12s;
+}
+.action-btn:hover { transform: scale(1.05); }
+.action-btn:active { transform: scale(.95); }
+#btnJoin { background: linear-gradient(135deg,#00e676,#00c853); }
+#btnGift1 { background: linear-gradient(135deg,#ff6ec7,#ff3c83); }
+#btnGift2 { background: linear-gradient(135deg,#ffab00,#ff6d00); }
+#btnGift3 { background: linear-gradient(135deg,#d500f9,#aa00ff); }
+#btnLike { background: linear-gradient(135deg,#ff1744,#d50000); }
+
+#info {
+  padding: 6px 8px; font-size: 10px; color: #444;
+  border-top: 1px solid #222; line-height: 1.4;
+}
+
+/* Game settings bar */
+#settingsBar {
+  padding: 6px 8px; border-bottom: 1px solid #222;
+  display: flex; align-items: center; gap: 6px; font-size: 12px;
+  background: #0d0d0d;
+}
+#settingsBar label { color: #888; }
+#settingsBar select, #settingsBar input[type=number] {
+  background: #1a1a2e; color: #fff; border: 1px solid #333;
+  border-radius: 6px; padding: 3px 6px; font-size: 12px; outline: none;
+}
+#settingsBar button {
+  padding: 4px 12px; border: none; border-radius: 8px;
+  background: #ff3c83; color: #fff; font-size: 12px;
+  font-weight: bold; cursor: pointer;
+}
+#settingsBar button:hover { filter: brightness(1.2); }
+
+/* Game over */
+#gameOver {
+  position: absolute; inset: 0;
+  display: none; flex-direction: column;
+  align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.88); z-index: 200;
+}
+#gameOver.show { display: flex; }
+#gameOver h2 { font-size: 32px; margin-bottom: 8px; }
+.podium { display: flex; gap: 16px; align-items: flex-end; margin: 16px 0; }
+.podium-item { text-align: center; padding: 8px; border-radius: 10px; background: rgba(255,255,255,0.04); }
+.podium-item .medal { font-size: 28px; }
+.podium-item .p-name { font-size: 13px; margin-top: 3px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.podium-item .p-score { font-size: 18px; font-weight: bold; color: #ff6ec7; }
+.podium-item .p-avatar { width: 48px; height: 48px; border-radius: 50%; margin: 4px auto; }
+.podium-item:nth-child(1) { order:2; } .podium-item:nth-child(2) { order:1; } .podium-item:nth-child(3) { order:3; }
+#restartBtn {
+  margin-top: 16px; padding: 10px 36px; font-size: 15px; font-weight: bold;
+  border: none; border-radius: 22px; cursor: pointer;
+  background: linear-gradient(135deg,#ff6ec7,#ff3c83); color: #fff;
+}
+
+/* Responsive */
+@media (max-width: 700px) {
+  body { flex-direction: column; }
+  #sidePanel { width: 100%; max-height: 180px; border-left: none; border-top: 1px solid #222; }
+}
+</style>
+</head>
+<body>
+
+<div id="gameArea">
+  <canvas id="gameCanvas"></canvas>
+  <div id="liveBadge">LIVE</div>
+  <div id="viewerCount">👁 0</div>
+  <div id="connStatus" class="demo">🟡 Demo 模式</div>
+  <div id="hud"><div id="timer">3:00</div></div>
+  <div id="leaderboard">
+    <div class="lb-title">🏆 排行榜</div>
+    <div id="leaderEntries"></div>
+  </div>
+  <div id="giftNotifs"></div>
+  <div id="gameOver">
+    <h2>🎉 遊戲結束</h2>
+    <div class="podium" id="podium"></div>
+    <button id="restartBtn">再來一局</button>
+  </div>
+</div>
+
+<div id="sidePanel">
+  <div id="settingsBar">
+    <label>時長</label>
+    <select id="cfgDuration">
+      <option value="60">1 分鐘</option>
+      <option value="180" selected>3 分鐘</option>
+      <option value="300">5 分鐘</option>
+      <option value="600">10 分鐘</option>
+    </select>
+    <button id="btnRestart">重新開始</button>
+  </div>
+  <div id="chatBox"></div>
+  <div id="controlPanel">
+    <input id="chatInput" type="text" placeholder="輸入名字或留言... (Enter)" maxlength="50">
+    <div id="actionBtns">
+      <button class="action-btn" id="btnJoin">加入</button>
+      <button class="action-btn" id="btnGift1">🌹+5</button>
+      <button class="action-btn" id="btnGift2">🦁+25</button>
+      <button class="action-btn" id="btnGift3">🏰+100</button>
+      <button class="action-btn" id="btnLike">❤️讚</button>
+    </div>
+  </div>
+  <div id="info">
+    💡 連接 TikTok: <code>node server.js 用戶名</code><br>
+    Demo 模式下可手動加入互動
+  </div>
+</div>
+
+<script>
+// ============================================================
+// TikTok LIVE 泡泡大作戰 — 前端
+// ============================================================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// --- Config ---
+const CFG = {
+  ARENA_W: 1200, ARENA_H: 900,
+  MIN_R: 22, MAX_R: 80,
+  BASE_SPEED: 1.0,
+  SCORE_TO_R: 0.12,
+  COLLISION_DMG: 0.8,
+  ATK_MULT: 1.8,
+  ATK_DUR: 3,
+  // Gift → score mapping (by diamond count)
+  DIAMOND_TO_SCORE: 0.5,   // 1 diamond = 0.5 score
+  MIN_GIFT_SCORE: 3,
+  // Demo bot settings
+  BOT_COUNT: 40,
+  BOT_JOIN_RATE: [1500, 5000],
+  BOT_CHAT_RATE: [2500, 7000],
+  BOT_GIFT_RATE: [6000, 18000],
+  BOT_LIKE_RATE: [800, 3000],
+  BORDER_COLORS: [
+    '#ff3c83','#00e5ff','#76ff03','#ffab00',
+    '#d500f9','#ff1744','#00e676','#2979ff',
+    '#ff9100','#e040fb','#64ffda','#ffd600'
+  ],
+  AVATAR_BG: [
+    '#e91e63','#9c27b0','#3f51b5','#2196f3',
+    '#00bcd4','#4caf50','#ff9800','#ff5722',
+    '#795548','#607d8b','#f44336','#8bc34a'
+  ],
+  GIFTS: {
+    rose:   { emoji:'🌹', name:'玫瑰', score:5,   color:'#ff6ec7' },
+    lion:   { emoji:'🦁', name:'獅子', score:25,  color:'#ffab00' },
+    castle: { emoji:'🏰', name:'城堡', score:100, color:'#d500f9' }
+  }
+};
+
+const BOT_NAMES = [
+  '小明','夜貓子','大師兄','甜心','酷哥','小可愛','暗影','星辰',
+  '月光','烈焰','冰霜','狂風','雷神','花花','小太陽','黑貓',
+  '白兔','金魚','飛鷹','猛虎','小鹿','海豚','彩虹','閃電',
+  '流星','極光','晨露','夕陽','春風','秋葉','雪花','雨滴',
+  'xXProXx','GG_King','BubbleFan','LiveStar','NoobMaster',
+  'StreamQueen','TopPlayer','CoolGuy99','Lucky777','StarBoy',
+  '小甜甜','風暴','皮卡丘','大魔王','鑽石王','土豪哥'
+];
+const BOT_MSGS = [
+  '加油！','衝啊！','吃掉他！','哈哈哈','我最大！','別碰我','來打我啊',
+  'GO GO GO','太強了吧','讚讚讚','快跑！','攻擊！','保護我','大的來了',
+  '666','厲害','我要贏！','wow','nice','好大一顆','救命啊','太猛了','沖沖沖'
+];
+
+// ============================================================
+// STATE
+// ============================================================
+let G = {
+  running: false,
+  timeLeft: 180,
+  duration: 180,
+  bubbles: new Map(),  // uniqueId → Bubble
+  bubbleList: [],       // sorted array for rendering
+  floatTexts: [],
+  particles: [],
+  giftFx: [],
+  lastTime: 0,
+  w: 0, h: 0,
+  totalViewers: 0,
+  mode: 'demo',  // 'demo' or 'live'
+  // Demo state
+  botQueue: [],
+  botIdx: 0,
+  botTimers: { join: 1000, chat: 3000, gift: 10000, like: 1500 },
+  // Local player (demo mode)
+  localPlayer: null,
+  localJoined: false,
+};
+
+// ============================================================
+// WEBSOCKET
+// ============================================================
+let ws = null;
+let wsRetryTimer = null;
+
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  const url = `${proto}://${location.host}`;
+  try {
+    ws = new WebSocket(url);
+  } catch (e) {
+    console.log('WebSocket not available, running in standalone demo mode');
+    setMode('demo');
+    return;
+  }
+
+  ws.onopen = () => {
+    console.log('Connected to server');
+    if (wsRetryTimer) { clearTimeout(wsRetryTimer); wsRetryTimer = null; }
+  };
+
+  ws.onmessage = (e) => {
+    try {
+      const data = JSON.parse(e.data);
+      handleServerEvent(data);
+    } catch (err) {}
+  };
+
+  ws.onclose = () => {
+    console.log('WebSocket closed, retrying in 3s...');
+    wsRetryTimer = setTimeout(connectWS, 3000);
+  };
+
+  ws.onerror = () => {
+    // Will trigger onclose
+  };
+}
+
+function handleServerEvent(data) {
+  switch (data.type) {
+    case 'status':
+      setMode(data.mode);
+      if (data.mode === 'live') {
+        document.getElementById('connStatus').textContent = `🟢 已連接 @${data.username}`;
+        document.getElementById('connStatus').className = 'live';
+        addChat(null, `✅ 已連接到 @${data.username} 的直播間`, 'system');
+      }
+      break;
+
+    case 'join':
+      onViewerJoin(data.uniqueId, data.nickname, data.profilePic);
+      break;
+
+    case 'chat':
+      onViewerChat(data.uniqueId, data.nickname, data.comment, data.profilePic);
+      break;
+
+    case 'gift':
+      onViewerGift(data.uniqueId, data.nickname, data.giftName, data.diamonds, data.profilePic, data.giftPic);
+      break;
+
+    case 'like':
+      onViewerLike(data.uniqueId, data.nickname, data.likeCount);
+      break;
+
+    case 'follow':
+      onViewerFollow(data.uniqueId, data.nickname);
+      break;
+
+    case 'share':
+      onViewerShare(data.uniqueId, data.nickname);
+      break;
+
+    case 'viewers':
+      G.totalViewers = data.count;
+      document.getElementById('viewerCount').textContent = `👁 ${data.count}`;
+      break;
+  }
+}
+
+function setMode(mode) {
+  G.mode = mode;
+  const panel = document.getElementById('controlPanel');
+  const status = document.getElementById('connStatus');
+  if (mode === 'live') {
+    panel.classList.add('hidden');
+    status.textContent = '🟢 已連接 TikTok';
+    status.className = 'live';
+  } else {
+    panel.classList.remove('hidden');
+    status.textContent = '🟡 Demo 模式';
+    status.className = 'demo';
+  }
+}
+
+// ============================================================
+// AVATAR (generated or from URL)
+// ============================================================
+const avatarCache = new Map();
+
+function getAvatar(name, picUrl) {
+  const key = picUrl || name;
+  if (avatarCache.has(key)) return avatarCache.get(key);
+
+  // Generate placeholder immediately
+  const placeholder = makeAvatar(
+    CFG.AVATAR_BG[Math.abs(hashStr(name)) % CFG.AVATAR_BG.length],
+    name.charAt(0).toUpperCase()
+  );
+  avatarCache.set(key, placeholder);
+
+  // If we have a URL, load the real image
+  if (picUrl) {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      // Draw into a circular canvas
+      const s = 128, c2 = document.createElement('canvas');
+      c2.width = s; c2.height = s;
+      const c = c2.getContext('2d');
+      c.beginPath(); c.arc(s/2,s/2,s/2,0,Math.PI*2); c.clip();
+      c.drawImage(img, 0, 0, s, s);
+      avatarCache.set(key, c2);
+      // Update bubble's avatar ref
+      for (const [, b] of G.bubbles) {
+        if (b.picUrl === picUrl) b.avatar = c2;
+      }
+    };
+    img.src = picUrl;
+  }
+
+  return placeholder;
+}
+
+function makeAvatar(color, letter) {
+  const s = 128, c2 = document.createElement('canvas');
+  c2.width = s; c2.height = s;
+  const c = c2.getContext('2d');
+  const g = c.createRadialGradient(s/2,s/2,0,s/2,s/2,s/2);
+  g.addColorStop(0, lighten(color,40)); g.addColorStop(1, color);
+  c.fillStyle = g;
+  c.beginPath(); c.arc(s/2,s/2,s/2,0,Math.PI*2); c.fill();
+  c.globalAlpha=.1;
+  for(let i=0;i<4;i++){c.beginPath();c.arc(Math.random()*s,Math.random()*s,8+Math.random()*18,0,Math.PI*2);c.fillStyle='#fff';c.fill();}
+  c.globalAlpha=1;
+  c.fillStyle='#fff'; c.font=`bold ${s*.45}px sans-serif`;
+  c.textAlign='center'; c.textBaseline='middle';
+  c.shadowColor='rgba(0,0,0,.3)'; c.shadowBlur=4;
+  c.fillText(letter, s/2, s/2);
+  return c2;
+}
+
+function lighten(hex,n){const m=parseInt(hex.slice(1),16);return`rgb(${Math.min(255,(m>>16)+n)},${Math.min(255,((m>>8)&0xff)+n)},${Math.min(255,(m&0xff)+n)})`;}
+function hashStr(s){let h=0;for(let i=0;i<s.length;i++)h=((h<<5)-h)+s.charCodeAt(i);return h;}
+
+// ============================================================
+// BUBBLE CLASS
+// ============================================================
+class Bubble {
+  constructor(uniqueId, name, picUrl) {
+    this.uniqueId = uniqueId;
+    this.name = name;
+    this.picUrl = picUrl || '';
+    this.avatar = getAvatar(name, picUrl);
+    this.score = 15 + Math.random() * 10;
+    this.x = 40 + Math.random() * (CFG.ARENA_W - 80);
+    this.y = 40 + Math.random() * (CFG.ARENA_H - 80);
+    this.vx = (Math.random()-.5) * CFG.BASE_SPEED;
+    this.vy = (Math.random()-.5) * CFG.BASE_SPEED;
+    this.alive = true;
+    this.borderColor = CFG.BORDER_COLORS[Math.abs(hashStr(uniqueId)) % CFG.BORDER_COLORS.length];
+    this.phase = Math.random() * Math.PI * 2;
+    this.sawRot = 0;
+    this.isAttacking = false;
+    this.atkTimer = 0;
+    this.invincible = 1.5;
+    this.wanderTimer = 0;
+    this.targetAngle = Math.random() * Math.PI * 2;
+    this.spawnScale = 0;
+    this.isLocal = false;
+  }
+
+  get radius() { return Math.min(CFG.MAX_R, CFG.MIN_R + this.score * CFG.SCORE_TO_R); }
+  get displayScore() { return this.score >= 1000 ? (this.score/1000).toFixed(1)+'K' : Math.floor(this.score).toString(); }
+
+  update(dt) {
+    if(!this.alive) return;
+    this.phase += dt*2.5;
+    this.sawRot += dt*(this.isAttacking?8:2.5);
+    this.invincible = Math.max(0, this.invincible-dt);
+    this.spawnScale = Math.min(1, this.spawnScale+dt*3);
+    if(this.atkTimer>0){this.atkTimer-=dt; if(this.atkTimer<=0)this.isAttacking=false;}
+
+    // Wander
+    this.wanderTimer -= dt;
+    if(this.wanderTimer<=0){
+      this.targetAngle = Math.random()*Math.PI*2;
+      this.wanderTimer = 1.5+Math.random()*3;
+    }
+    const sm = 1-(this.radius-CFG.MIN_R)/(CFG.MAX_R-CFG.MIN_R)*.5;
+    const spd = CFG.BASE_SPEED*sm*(this.isAttacking?1.4:1);
+    this.vx += (Math.cos(this.targetAngle)*spd - this.vx)*.03;
+    this.vy += (Math.sin(this.targetAngle)*spd - this.vy)*.03;
+    this.x += this.vx; this.y += this.vy;
+
+    // Bounce
+    const r=this.radius;
+    if(this.x<r){this.x=r;this.vx=Math.abs(this.vx);this.targetAngle=Math.random()*Math.PI-Math.PI/2;}
+    if(this.x>CFG.ARENA_W-r){this.x=CFG.ARENA_W-r;this.vx=-Math.abs(this.vx);this.targetAngle=Math.PI/2+Math.random()*Math.PI;}
+    if(this.y<r){this.y=r;this.vy=Math.abs(this.vy);this.targetAngle=Math.random()*Math.PI;}
+    if(this.y>CFG.ARENA_H-r){this.y=CFG.ARENA_H-r;this.vy=-Math.abs(this.vy);this.targetAngle=-Math.random()*Math.PI;}
+  }
+
+  attack() { this.isAttacking=true; this.atkTimer=CFG.ATK_DUR; }
+
+  addScore(n) {
+    this.score += n;
+    G.giftFx.push({x:this.x,y:this.y-this.radius-15,text:'+'+n,life:1.6,maxLife:1.6,color:'#ffdd57',size:Math.min(30,16+n*.08)});
+  }
+
+  die() {
+    this.alive = false;
+    for(let i=0;i<10;i++){
+      const a=(Math.PI*2/10)*i;
+      G.particles.push({x:this.x,y:this.y,vx:Math.cos(a)*(2+Math.random()*3),vy:Math.sin(a)*(2+Math.random()*3),life:1,color:this.borderColor,size:3+Math.random()*3});
+    }
+    setTimeout(()=>{
+      if(!G.running)return;
+      this.alive=true; this.score=Math.max(10,this.score*.4);
+      this.x=40+Math.random()*(CFG.ARENA_W-80); this.y=40+Math.random()*(CFG.ARENA_H-80);
+      this.invincible=2; this.spawnScale=0;
+    },3500);
+  }
+
+  draw(ctx,sx,sy) {
+    if(!this.alive)return;
+    const r=this.radius*this.spawnScale; if(r<1)return;
+    const bob=Math.sin(this.phase)*2;
+    const pulse=1+Math.sin(this.phase*1.2)*.02;
+    const dr=r*pulse;
+    ctx.save();
+    ctx.translate(this.x*sx,(this.y+bob)*sy);
+    const s=Math.min(sx,sy); ctx.scale(s,s);
+
+    if(this.invincible>0&&Math.floor(this.invincible*8)%2===0)ctx.globalAlpha=.5;
+
+    // Saw blade
+    if(this.isAttacking){
+      const teeth=12,oR=dr+7,iR=dr+1;
+      ctx.save();ctx.rotate(this.sawRot);ctx.beginPath();
+      for(let i=0;i<teeth;i++){const a1=(Math.PI*2/teeth)*i,a2=a1+Math.PI/teeth;ctx.lineTo(Math.cos(a1)*oR,Math.sin(a1)*oR);ctx.lineTo(Math.cos(a2)*iR,Math.sin(a2)*iR);}
+      ctx.closePath();ctx.fillStyle='rgba(180,180,180,.5)';ctx.fill();
+      ctx.strokeStyle='rgba(220,220,220,.7)';ctx.lineWidth=1.5;ctx.stroke();ctx.restore();
+    }
+
+    // Border
+    ctx.lineWidth=this.isLocal?3.5:2.5;
+    const grad=ctx.createLinearGradient(-dr,-dr,dr,dr);
+    grad.addColorStop(0,this.borderColor);grad.addColorStop(.5,lighten(this.borderColor,50));grad.addColorStop(1,this.borderColor);
+    ctx.strokeStyle=grad; ctx.beginPath();ctx.arc(0,0,dr,0,Math.PI*2);ctx.stroke();
+
+    if(this.isLocal){
+      ctx.save();ctx.rotate(this.phase*.3);ctx.setLineDash([6,4]);ctx.lineWidth=1.5;
+      ctx.strokeStyle='rgba(255,221,87,.5)';ctx.beginPath();ctx.arc(0,0,dr+6,0,Math.PI*2);ctx.stroke();
+      ctx.setLineDash([]);ctx.restore();
+    }
+
+    // Avatar
+    ctx.save();ctx.beginPath();ctx.arc(0,0,dr-1,0,Math.PI*2);ctx.clip();
+    ctx.drawImage(this.avatar,-dr,-dr,dr*2,dr*2);
+    const hl=ctx.createRadialGradient(-dr*.3,-dr*.3,0,0,0,dr);
+    hl.addColorStop(0,'rgba(255,255,255,.15)');hl.addColorStop(.5,'rgba(255,255,255,.02)');hl.addColorStop(1,'rgba(0,0,0,.1)');
+    ctx.fillStyle=hl;ctx.fillRect(-dr,-dr,dr*2,dr*2);ctx.restore();
+
+    // Score pill
+    const fs=Math.max(11,dr*.42);ctx.font=`bold ${fs}px sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+    const st=this.displayScore,tm=ctx.measureText(st),pw=tm.width+10,ph=fs+5,py=dr*.5;
+    ctx.fillStyle='rgba(0,0,0,.55)';ctx.beginPath();rr(ctx,-pw/2,py-ph/2,pw,ph,7);ctx.fill();
+    ctx.fillStyle='#fff';ctx.fillText(st,0,py);
+
+    // Name
+    if(dr>18){
+      const ns=Math.max(9,dr*.28);ctx.font=`bold ${ns}px sans-serif`;
+      const ny=-dr-10,nm=ctx.measureText(this.name);
+      ctx.fillStyle='rgba(0,0,0,.45)';ctx.beginPath();rr(ctx,-nm.width/2-5,ny-ns/2-2,nm.width+10,ns+4,5);ctx.fill();
+      ctx.fillStyle=this.isLocal?'#ffdd57':'#fff';ctx.fillText(this.name,0,ny);
+    }
+    ctx.restore();
+  }
+}
+
+function rr(c,x,y,w,h,r){c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);}
+
+// ============================================================
+// GAME EVENTS (from TikTok or demo)
+// ============================================================
+function getOrCreateBubble(uniqueId, name, picUrl) {
+  if (G.bubbles.has(uniqueId)) return G.bubbles.get(uniqueId);
+  const b = new Bubble(uniqueId, name || uniqueId, picUrl);
+  G.bubbles.set(uniqueId, b);
+  G.bubbleList = [...G.bubbles.values()];
+  G.totalViewers = G.bubbles.size;
+  document.getElementById('viewerCount').textContent = `👁 ${G.totalViewers}`;
+  return b;
+}
+
+function onViewerJoin(uniqueId, name, picUrl) {
+  if (G.bubbles.has(uniqueId)) return; // already in
+  const b = getOrCreateBubble(uniqueId, name, picUrl);
+  addChat(name, '加入了遊戲！', 'join', picUrl);
+}
+
+function onViewerChat(uniqueId, name, comment, picUrl) {
+  const b = getOrCreateBubble(uniqueId, name, picUrl);
+  if (b.alive) b.attack();
+  addChat(name, comment, 'attack', picUrl);
+}
+
+function onViewerGift(uniqueId, name, giftName, diamonds, picUrl, giftPicUrl) {
+  const b = getOrCreateBubble(uniqueId, name, picUrl);
+  const scoreGain = Math.max(CFG.MIN_GIFT_SCORE, Math.round(diamonds * CFG.DIAMOND_TO_SCORE));
+  if (b.alive) b.addScore(scoreGain);
+  addChat(name, `送出 ${giftName} (+${scoreGain})`, 'gift', picUrl);
+  showGiftNotif(name, giftName, giftPicUrl, picUrl);
+}
+
+function onViewerLike(uniqueId, name, count) {
+  const b = G.bubbles.get(uniqueId);
+  if (b && b.alive) {
+    const gain = Math.min(3, (count || 1) * 0.3);
+    b.score += gain;
+    spawnFT(b, '+' + gain.toFixed(1), '#ff4081');
+  }
+}
+
+function onViewerFollow(uniqueId, name) {
+  const b = G.bubbles.get(uniqueId);
+  if (b && b.alive) { b.addScore(10); }
+  addChat(name, '追蹤了直播！+10', 'gift');
+}
+
+function onViewerShare(uniqueId, name) {
+  const b = G.bubbles.get(uniqueId);
+  if (b && b.alive) { b.addScore(5); }
+  addChat(name, '分享了直播！+5', 'join');
+}
+
+// ============================================================
+// CHAT & NOTIFICATIONS
+// ============================================================
+function addChat(name, text, type, picUrl) {
+  const box = document.getElementById('chatBox');
+  const div = document.createElement('div');
+  div.className = 'chat-msg ' + (type||'');
+  if (type === 'system') { div.textContent = text; }
+  else {
+    if (picUrl) {
+      const img = document.createElement('img');
+      img.className = 'avatar'; img.src = picUrl;
+      img.onerror = () => img.style.display = 'none';
+      div.appendChild(img);
+    }
+    const sp = document.createElement('span');
+    sp.className = 'name';
+    sp.style.color = type==='gift'?'#ffdd57':type==='join'?'#76ff03':type==='attack'?'#ff6ec7':type==='like'?'#ff4081':'#aaa';
+    sp.textContent = name;
+    div.appendChild(sp);
+    div.appendChild(document.createTextNode(text));
+  }
+  box.appendChild(div);
+  while(box.children.length>100)box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+function showGiftNotif(name, giftName, giftPic, userPic) {
+  const c = document.getElementById('giftNotifs');
+  const div = document.createElement('div');
+  div.className = 'gift-notif';
+  let html = '';
+  if (userPic) html += `<img src="${userPic}" onerror="this.style.display='none'">`;
+  html += `<b>${name}</b> 送出 ${giftName}`;
+  div.innerHTML = html;
+  c.appendChild(div);
+  setTimeout(()=>div.remove(), 3600);
+  while(c.children.length>6)c.removeChild(c.firstChild);
+}
+
+// ============================================================
+// COLLISIONS
+// ============================================================
+function handleCollisions() {
+  const list = G.bubbleList;
+  for(let i=0;i<list.length;i++){
+    const a=list[i]; if(!a.alive)continue;
+    for(let j=i+1;j<list.length;j++){
+      const b=list[j]; if(!b.alive)continue;
+      const dx=b.x-a.x,dy=b.y-a.y;
+      const dist=Math.sqrt(dx*dx+dy*dy);
+      const minD=a.radius+b.radius;
+      if(dist>=minD)continue;
+
+      const overlap=minD-dist;
+      const nx=dx/(dist||1),ny=dy/(dist||1);
+      const total=a.radius+b.radius;
+      const rA=b.radius/total,rB=a.radius/total;
+      a.x-=nx*overlap*.4*rA; a.y-=ny*overlap*.4*rA;
+      b.x+=nx*overlap*.4*rB; b.y+=ny*overlap*.4*rB;
+
+      if(a.invincible>0||b.invincible>0)continue;
+
+      const base=CFG.COLLISION_DMG;
+      const aM=a.isAttacking?CFG.ATK_MULT:1;
+      const bM=b.isAttacking?CFG.ATK_MULT:1;
+      const ratio=a.score/(b.score||1);
+
+      let aDmg,bDmg;
+      if(ratio>1.15){aDmg=base*.3/aM;bDmg=base*1.3*aM;}
+      else if(ratio<.85){aDmg=base*1.3*bM;bDmg=base*.3/bM;}
+      else{aDmg=base*bM;bDmg=base*aM;}
+
+      a.score=Math.max(1,a.score-aDmg);
+      b.score=Math.max(1,b.score-bDmg);
+
+      if(a.score>b.score){
+        const g=bDmg*.5;a.score+=g;
+        spawnFT(a,'+'+g.toFixed(1),'#76ff03');
+        spawnFT(b,'-'+aDmg.toFixed(1),'#ff1744');
+      }else{
+        const g=aDmg*.5;b.score+=g;
+        spawnFT(b,'+'+g.toFixed(1),'#76ff03');
+        spawnFT(a,'-'+bDmg.toFixed(1),'#ff1744');
+      }
+      if(a.score<=1){b.score+=10;a.die();spawnFT(a,'OUT!','#ff1744');}
+      if(b.score<=1){a.score+=10;b.die();spawnFT(b,'OUT!','#ff1744');}
+    }
+  }
+}
+
+function spawnFT(b,text,color){
+  G.floatTexts.push({x:b.x+(Math.random()-.5)*20,y:b.y-b.radius-8,text,color,life:1.2,maxLife:1.2,vx:(Math.random()-.5)*1.5,vy:-1.8});
+}
+
+// ============================================================
+// DEMO BOTS
+// ============================================================
+function updateDemoBots(dt) {
+  if (G.mode === 'live') return;
+  const ms = dt*1000;
+  G.botTimers.join -= ms;
+  G.botTimers.chat -= ms;
+  G.botTimers.gift -= ms;
+  G.botTimers.like -= ms;
+
+  // Join
+  if(G.botTimers.join<=0 && G.botIdx < CFG.BOT_COUNT){
+    const name = G.botQueue[G.botIdx++];
+    if(name) onViewerJoin('bot_'+name, name, '');
+    G.botTimers.join = CFG.BOT_JOIN_RATE[0]+Math.random()*(CFG.BOT_JOIN_RATE[1]-CFG.BOT_JOIN_RATE[0]);
+  }
+  // Chat
+  if(G.botTimers.chat<=0){
+    const bots=[...G.bubbles.values()].filter(b=>b.alive&&!b.isLocal);
+    if(bots.length>0){
+      const b=bots[Math.floor(Math.random()*bots.length)];
+      const msg=BOT_MSGS[Math.floor(Math.random()*BOT_MSGS.length)];
+      onViewerChat(b.uniqueId, b.name, msg, '');
+    }
+    G.botTimers.chat = CFG.BOT_CHAT_RATE[0]+Math.random()*(CFG.BOT_CHAT_RATE[1]-CFG.BOT_CHAT_RATE[0]);
+  }
+  // Gift
+  if(G.botTimers.gift<=0){
+    const bots=[...G.bubbles.values()].filter(b=>b.alive&&!b.isLocal);
+    if(bots.length>0){
+      const b=bots[Math.floor(Math.random()*bots.length)];
+      const gk=Object.keys(CFG.GIFTS);
+      const wts=[.6,.3,.1];let r=Math.random(),gi=0;for(let w=0;gi<wts.length-1;gi++){w+=wts[gi];if(r<w)break;}
+      const g=CFG.GIFTS[gk[gi]];
+      onViewerGift(b.uniqueId, b.name, g.emoji+g.name, g.score*2, '', '');
+    }
+    G.botTimers.gift = CFG.BOT_GIFT_RATE[0]+Math.random()*(CFG.BOT_GIFT_RATE[1]-CFG.BOT_GIFT_RATE[0]);
+  }
+  // Like
+  if(G.botTimers.like<=0){
+    const bots=[...G.bubbles.values()].filter(b=>b.alive&&!b.isLocal);
+    if(bots.length>0){
+      const b=bots[Math.floor(Math.random()*bots.length)];
+      onViewerLike(b.uniqueId, b.name, 1);
+    }
+    G.botTimers.like = CFG.BOT_LIKE_RATE[0]+Math.random()*(CFG.BOT_LIKE_RATE[1]-CFG.BOT_LIKE_RATE[0]);
+  }
+}
+
+// ============================================================
+// LOCAL PLAYER (demo mode)
+// ============================================================
+function localJoin() {
+  if(G.localJoined) return;
+  const name = document.getElementById('chatInput').value.trim() || 'You';
+  G.localJoined = true;
+  const id = 'local_' + name;
+  onViewerJoin(id, name, '');
+  G.localPlayer = G.bubbles.get(id);
+  if(G.localPlayer){
+    G.localPlayer.isLocal = true;
+    G.localPlayer.borderColor = '#ffdd57';
+  }
+  document.getElementById('btnJoin').textContent = '✅ 已加入';
+  document.getElementById('btnJoin').style.opacity = '.5';
+  document.getElementById('chatInput').value = '';
+  document.getElementById('chatInput').placeholder = '輸入留言觸發攻擊...';
+}
+
+function localChat(text) {
+  if(!G.localJoined || !G.localPlayer) return;
+  onViewerChat(G.localPlayer.uniqueId, G.localPlayer.name, text, '');
+}
+
+function localGift(type) {
+  if(!G.localJoined || !G.localPlayer) return;
+  const g = CFG.GIFTS[type];
+  onViewerGift(G.localPlayer.uniqueId, G.localPlayer.name, g.emoji+g.name, g.score*2, '', '');
+}
+
+function localLike() {
+  if(!G.localJoined || !G.localPlayer) return;
+  onViewerLike(G.localPlayer.uniqueId, G.localPlayer.name, 1);
+  addChat(G.localPlayer.name, '❤️', 'like');
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function resize() {
+  const area = document.getElementById('gameArea');
+  G.w = area.clientWidth; G.h = area.clientHeight;
+  canvas.width = G.w; canvas.height = G.h;
+}
+
+function drawBg() {
+  const g=ctx.createRadialGradient(G.w/2,G.h/2,0,G.w/2,G.h/2,G.w*.7);
+  g.addColorStop(0,'#1a1a2e');g.addColorStop(1,'#0a0a12');
+  ctx.fillStyle=g;ctx.fillRect(0,0,G.w,G.h);
+  const sx=G.w/CFG.ARENA_W,sy=G.h/CFG.ARENA_H;
+  ctx.strokeStyle='rgba(255,255,255,.03)';ctx.lineWidth=1;
+  for(let x=0;x<=CFG.ARENA_W;x+=80){ctx.beginPath();ctx.moveTo(x*sx,0);ctx.lineTo(x*sx,G.h);ctx.stroke();}
+  for(let y=0;y<=CFG.ARENA_H;y+=80){ctx.beginPath();ctx.moveTo(0,y*sy);ctx.lineTo(G.w,y*sy);ctx.stroke();}
+}
+
+function drawEntities() {
+  const sx=G.w/CFG.ARENA_W, sy=G.h/CFG.ARENA_H;
+  const sorted = G.bubbleList.filter(b=>b.alive).sort((a,b)=>a.score-b.score);
+  for(const b of sorted) b.draw(ctx,sx,sy);
+
+  // Float texts
+  for(const f of G.floatTexts){
+    if(f.life<=0)continue;
+    const p=1-f.life/f.maxLife;
+    let sc=1;if(p<.12)sc=p/.12;else if(p>.7)sc=(1-p)/.3;
+    ctx.save();ctx.translate(f.x*sx,f.y*sy);ctx.scale(sc,sc);
+    ctx.font='bold 18px sans-serif';ctx.textAlign='center';
+    ctx.strokeStyle='rgba(0,0,0,.7)';ctx.lineWidth=3;ctx.strokeText(f.text,0,0);
+    ctx.fillStyle=f.color;ctx.fillText(f.text,0,0);ctx.restore();
+  }
+  // Gift fx
+  for(const f of G.giftFx){
+    if(f.life<=0)continue;
+    ctx.save();ctx.globalAlpha=f.life/f.maxLife;
+    ctx.translate(f.x*sx,f.y*sy);
+    ctx.font=`bold ${f.size}px sans-serif`;ctx.textAlign='center';
+    ctx.strokeStyle='rgba(0,0,0,.6)';ctx.lineWidth=3;ctx.strokeText(f.text,0,0);
+    ctx.fillStyle=f.color;ctx.fillText(f.text,0,0);ctx.restore();
+  }
+  // Particles
+  for(const p of G.particles){
+    ctx.globalAlpha=p.life;ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x*sx,p.y*sy,p.size*p.life,0,Math.PI*2);ctx.fill();
+  }
+  ctx.globalAlpha=1;
+}
+
+// ============================================================
+// GAME LOOP
+// ============================================================
+function update(dt) {
+  if(!G.running)return;
+  G.timeLeft -= dt;
+  if(G.timeLeft<=0){G.timeLeft=0;endGame();return;}
+
+  updateDemoBots(dt);
+  for(const b of G.bubbleList) b.update(dt);
+  handleCollisions();
+
+  for(const f of G.floatTexts){f.life-=dt;f.x+=f.vx;f.y+=f.vy;f.vy-=dt*.5;}
+  G.floatTexts = G.floatTexts.filter(f=>f.life>0);
+  for(const f of G.giftFx){f.life-=dt;f.y-=dt*30;}
+  G.giftFx = G.giftFx.filter(f=>f.life>0);
+  for(const p of G.particles){p.x+=p.vx;p.y+=p.vy;p.life-=dt*1.5;p.vx*=.98;p.vy*=.98;}
+  G.particles = G.particles.filter(p=>p.life>0);
+
+  updateHUD();
+}
+
+function updateHUD() {
+  const m=Math.floor(G.timeLeft/60),s=Math.floor(G.timeLeft%60);
+  document.getElementById('timer').textContent=`${m}:${s.toString().padStart(2,'0')}`;
+  const sorted=[...G.bubbleList].filter(b=>b.alive).sort((a,b)=>b.score-a.score);
+  const top5=sorted.slice(0,5);
+  document.getElementById('leaderEntries').innerHTML=top5.map((b,i)=>{
+    const cls=b.isLocal?'lb-entry me':'lb-entry';
+    const medal=i===0?'🥇':i===1?'🥈':i===2?'🥉':`${i+1}.`;
+    return `<div class="${cls}"><span>${medal} ${b.name}</span><span>${b.displayScore}</span></div>`;
+  }).join('');
+}
+
+function gameLoop(ts) {
+  if(!G.lastTime) G.lastTime = ts;
+  const dt = Math.min(.05,(ts-G.lastTime)/1000);
+  G.lastTime = ts;
+  update(dt); drawBg(); drawEntities();
+  requestAnimationFrame(gameLoop);
+}
+
+// ============================================================
+// START / END
+// ============================================================
+function startGame() {
+  G.bubbles.clear(); G.bubbleList = [];
+  G.floatTexts = []; G.particles = []; G.giftFx = [];
+  G.duration = parseInt(document.getElementById('cfgDuration').value) || 180;
+  G.timeLeft = G.duration;
+  G.running = true; G.lastTime = 0;
+  G.localJoined = false; G.localPlayer = null;
+  G.botIdx = 0;
+  G.botQueue = [...BOT_NAMES].sort(()=>Math.random()-.5);
+  G.botTimers = {join:800,chat:3000,gift:10000,like:1500};
+  G.totalViewers = 0;
+
+  document.getElementById('viewerCount').textContent='👁 0';
+  document.getElementById('chatBox').innerHTML='';
+  document.getElementById('btnJoin').textContent='加入';
+  document.getElementById('btnJoin').style.opacity='1';
+  document.getElementById('chatInput').placeholder='輸入名字或留言...';
+  document.getElementById('gameOver').classList.remove('show');
+
+  addChat(null,'🎮 新一局開始！觀眾留言加入，送禮變大！','system');
+  avatarCache.clear();
+  resize();
+  requestAnimationFrame(gameLoop);
+}
+
+function endGame() {
+  G.running = false;
+  const sorted=[...G.bubbleList].sort((a,b)=>b.score-a.score);
+  const medals=['🥇','🥈','🥉'];
+  document.getElementById('podium').innerHTML=sorted.slice(0,3).map((b,i)=>`
+    <div class="podium-item">
+      <div class="medal">${medals[i]}</div>
+      <div class="p-score">${b.displayScore}</div>
+      <div class="p-name">${b.name}</div>
+    </div>`).join('');
+  document.getElementById('gameOver').classList.add('show');
+
+  addChat(null, `🏆 冠軍: ${sorted[0]?.name} (${sorted[0]?.displayScore})`, 'system');
+
+  // Auto restart after 8 seconds
+  setTimeout(()=>{
+    if(!G.running) startGame();
+  }, 8000);
+}
+
+// ============================================================
+// EVENTS
+// ============================================================
+window.addEventListener('resize', resize);
+
+document.getElementById('btnJoin').addEventListener('click', localJoin);
+document.getElementById('btnGift1').addEventListener('click', ()=>localGift('rose'));
+document.getElementById('btnGift2').addEventListener('click', ()=>localGift('lion'));
+document.getElementById('btnGift3').addEventListener('click', ()=>localGift('castle'));
+document.getElementById('btnLike').addEventListener('click', localLike);
+document.getElementById('btnRestart').addEventListener('click', startGame);
+document.getElementById('restartBtn').addEventListener('click', startGame);
+
+document.getElementById('chatInput').addEventListener('keydown',(e)=>{
+  if(e.key!=='Enter')return;
+  const text=e.target.value.trim();if(!text)return;
+  e.target.value='';
+  if(!G.localJoined){
+    document.getElementById('chatInput').value=text;
+    localJoin();
+    document.getElementById('chatInput').value='';
+  } else {
+    localChat(text);
+  }
+});
+
+// Init
+connectWS();
+startGame();
+</script>
+</body>
+</html>
